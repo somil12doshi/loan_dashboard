@@ -23,6 +23,24 @@ export default function JainPage() {
   const sortedIndiaRepayments = useMemo(() => sortRepaymentsLatestFirst(jain.repayments || []), [jain.repayments]);
   const sortedUsaRepayments = useMemo(() => sortRepaymentsLatestFirst(jain.usaRepayments || []), [jain.usaRepayments]);
 
+  const indiaRepaidByTrust = useMemo(() => {
+    const map = {};
+    (jain.repayments || []).forEach(rep => {
+      if (!rep.trustName) return;
+      map[rep.trustName] = (map[rep.trustName] || 0) + (rep.amount || 0);
+    });
+    return map;
+  }, [jain.repayments]);
+
+  const usaRepaidByTrust = useMemo(() => {
+    const map = {};
+    (jain.usaRepayments || []).forEach(rep => {
+      if (!rep.trustName) return;
+      map[rep.trustName] = (map[rep.trustName] || 0) + (rep.amount || 0);
+    });
+    return map;
+  }, [jain.usaRepayments]);
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -56,10 +74,10 @@ export default function JainPage() {
             <table className="loan-table">
               <thead>
                 <tr>
-                  {jain.headers.map((h, idx) => (
+                  {[...jain.headers, 'Loan Remaining'].map((h, idx) => (
                     <th 
                       key={h} 
-                      style={idx === 0 ? { width: '20%' } : idx === 6 || idx === 7 ? { width: '12%' } : {}}
+                      style={idx === 0 ? { width: '18%' } : idx === 6 || idx === 7 || idx === 8 ? { width: '11%' } : {}}
                     >
                       {h}
                     </th>
@@ -67,18 +85,23 @@ export default function JainPage() {
                 </tr>
               </thead>
               <tbody>
-                {indiaRows.map((row, i) => (
-                  <tr key={i}>
-                    <td className="font-medium text-white">{row.trustName}</td>
-                    <td className="text-white/45 text-xs">{row.disbursDate2024 || '—'}</td>
-                    <td>{fmtInr(row.amount2024)}</td>
-                    <td className="text-white/45 text-xs">{row.disbursDate2025 || '—'}</td>
-                    <td>{fmtInr(row.amount2025)}</td>
-                    <td className="font-semibold text-cyan-400">{fmtInr(row.total)}</td>
-                    <td className="text-white/45 text-xs">{row.repaymentStart || '—'}</td>
-                    <td className="font-semibold text-emerald-400">{fmtInr(row.repaymentAmount)}</td>
-                  </tr>
-                ))}
+                {indiaRows.map((row, i) => {
+                  const rowTotal = row.total ?? ((row.amount2024 || 0) + (row.amount2025 || 0));
+                  const rowRemaining = Math.max(0, rowTotal - (indiaRepaidByTrust[row.trustName] || 0));
+                  return (
+                    <tr key={i}>
+                      <td className="font-medium text-white">{row.trustName}</td>
+                      <td className="text-white/45 text-xs">{row.disbursDate2024 || '—'}</td>
+                      <td>{fmtInr(row.amount2024)}</td>
+                      <td className="text-white/45 text-xs">{row.disbursDate2025 || '—'}</td>
+                      <td>{fmtInr(row.amount2025)}</td>
+                      <td className="font-semibold text-cyan-400">{fmtInr(row.total)}</td>
+                      <td className="text-white/45 text-xs">{row.repaymentStart || '—'}</td>
+                      <td className="font-semibold text-emerald-400">{fmtInr(row.repaymentAmount)}</td>
+                      <td className="font-semibold text-rose-400">{fmtInr(rowRemaining)}</td>
+                    </tr>
+                  );
+                })}
                 <tr className="total-row">
                   <td>TOTALS (INR)</td>
                   <td></td>
@@ -88,6 +111,7 @@ export default function JainPage() {
                   <td>{fmtInr(indiaTotal)}</td>
                   <td></td>
                   <td>{fmtInr(indiaRepaymentAmount)}</td>
+                  <td className="text-rose-400 font-bold">{fmtInr(Math.max(0, indiaTotal - (jain.totals?.totalRepayments || 0)))}</td>
                 </tr>
               </tbody>
             </table>
@@ -105,29 +129,36 @@ export default function JainPage() {
             <table className="loan-table">
               <thead>
                 <tr>
-                  <th style={{ width: '30%' }}>Trust / Lender Name</th>
-                  <th style={{ width: '20%' }}>Disbursement Date</th>
-                  <th style={{ width: '20%' }}>Loan Amount</th>
-                  <th style={{ width: '15%' }}>Repayment Start</th>
+                  <th style={{ width: '25%' }}>Trust / Lender Name</th>
+                  <th style={{ width: '17%' }}>Disbursement Date</th>
+                  <th style={{ width: '15%' }}>Loan Amount</th>
+                  <th style={{ width: '14%' }}>Repayment Start</th>
                   <th style={{ width: '15%' }}>Repayment Amount</th>
+                  <th style={{ width: '14%' }}>Loan Remaining</th>
                 </tr>
               </thead>
               <tbody>
-                {usaRows.map((row, i) => (
-                  <tr key={i}>
-                    <td className="font-medium text-white">{row.trustName}</td>
-                    <td className="text-white/60 text-xs">{row.disbursDate2025 || row.disbursDate2024 || '—'}</td>
-                    <td className="font-bold text-amber-400">{fmtUsd(row.total || row.amount2025 || 5000)}</td>
-                    <td className="text-white/45 text-xs">{row.repaymentStart || '—'}</td>
-                    <td className="font-semibold text-emerald-400">{row.repaymentAmount ? fmtUsd(row.repaymentAmount) : '—'}</td>
-                  </tr>
-                ))}
+                {usaRows.map((row, i) => {
+                  const rowTotal = row.total || row.amount2025 || 5000;
+                  const rowRemaining = Math.max(0, rowTotal - (usaRepaidByTrust[row.trustName] || 0));
+                  return (
+                    <tr key={i}>
+                      <td className="font-medium text-white">{row.trustName}</td>
+                      <td className="text-white/60 text-xs">{row.disbursDate2025 || row.disbursDate2024 || '—'}</td>
+                      <td className="font-bold text-amber-400">{fmtUsd(rowTotal)}</td>
+                      <td className="text-white/45 text-xs">{row.repaymentStart || '—'}</td>
+                      <td className="font-semibold text-emerald-400">{row.repaymentAmount ? fmtUsd(row.repaymentAmount) : '—'}</td>
+                      <td className="font-semibold text-rose-400">{fmtUsd(rowRemaining)}</td>
+                    </tr>
+                  );
+                })}
                 <tr className="total-row">
                   <td>TOTALS (USD)</td>
                   <td></td>
                   <td className="text-amber-400 font-bold">{fmtUsd(usaTotals.total)}</td>
                   <td></td>
                   <td className="text-emerald-400 font-bold">{fmtUsd(usaTotals.repaymentAmount)}</td>
+                  <td className="text-rose-400 font-bold">{fmtUsd(usaTotals.remainingLiability)}</td>
                 </tr>
               </tbody>
             </table>
